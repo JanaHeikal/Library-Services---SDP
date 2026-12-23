@@ -1,0 +1,286 @@
+---
+title: Library Services (Scenario A) - UML class diagram
+config:
+  theme: default
+  look: classic
+  layout: elk
+  themeVariables:
+    fontFamily: Arial
+    clusterBkg: "#F5F5F5"
+    clusterBorder: "#9E9E9E"
+  class:
+    hideEmptyMembersBox: true
+---
+classDiagram
+direction TB
+
+namespace VIEW {
+    class ConsoleView {
+        <<MVC_View>>
+        +showCatalog(items) void
+        +showLoans(loans) void
+        +showNotice(text) void
+        +showError(text) void
+        +showCommandHistory(lines) void
+        +showAuditLog(lines) void
+    }
+}
+
+namespace CONTROLLER {
+    class LibraryController {
+        <<MVC_Controller>>
+        +borrow(memberId, itemId) void
+        +giveBack(itemId) void
+        +reserve(memberId, itemId) void
+        +cancelReservation(memberId, itemId) void
+        +showCatalog(memberId) void
+        +showHistory() void
+    }
+    class CommandInvoker {
+        <<Invoker>>
+        -List~LibraryCommand~ history
+        +run(command) void
+    }
+    class LibraryCommand {
+        <<Command>>
+        +execute() void
+        +describe() String
+    }
+    class BorrowCommand {
+        <<ConcreteCommand>>
+    }
+    class ReturnCommand {
+        <<ConcreteCommand>>
+    }
+    class ReserveCommand {
+        <<ConcreteCommand>>
+    }
+    class CancelReservationCommand {
+        <<ConcreteCommand>>
+    }
+}
+
+namespace OBSERVERS {
+    class MemberNotifier {
+        <<ConcreteObserver>>
+        +update(event) void
+    }
+    class AuditLogger {
+        <<ConcreteObserver>>
+        -List~String~ lines
+        +update(event) void
+    }
+}
+
+namespace MODEL {
+    class LibraryFacade {
+        <<Facade>>
+        +borrowItem(memberId, itemId) Loan
+        +returnItem(itemId) void
+        +reserveItem(memberId, itemId) void
+        +cancelReservation(memberId, itemId) void
+        +searchCatalog(memberId, keyword) List
+        +listCatalog(memberId) List
+        +listLoans() List
+    }
+    class Catalog {
+        +find(id) LibraryItem
+        +search(keyword) List
+    }
+    class MemberRegistry {
+        +register(member) void
+        +find(id) Member
+    }
+    class LoanLedger {
+        +open(member, item, due) Loan
+        +close(item) Loan
+        +countFor(member) int
+    }
+    class Loan {
+        -LocalDate borrowedOn
+        -LocalDate dueDate
+    }
+    class LibraryException
+    class Member {
+        <<StrategyContext>>
+        -String id
+        -String name
+        -BorrowingPolicy policy
+        +setPolicy(policy) void
+        +canBorrow(currentLoans) boolean
+        +dueDate(borrowedOn) LocalDate
+    }
+    class LibraryItem {
+        <<StateContext>>
+        -String id
+        -String title
+        -ItemType type
+        -ItemState state
+        -Deque~Member~ reservations
+        +borrow(m) void
+        +giveBack() void
+        +reserve(m) void
+        +cancelReservation(m) void
+        +setState(state) void
+        +getHolder() Member
+    }
+    class ItemType {
+        <<enumeration>>
+        BOOK
+        REFERENCE
+        MAGAZINE
+    }
+}
+
+namespace MODEL_POLICY {
+    class BorrowingPolicy {
+        <<Strategy>>
+        +canBorrow(currentLoans) boolean
+        +dueDate(borrowedOn) LocalDate
+        +name() String
+    }
+    class StudentPolicy {
+        <<ConcreteStrategy>>
+        14 days, max 3
+    }
+    class FacultyPolicy {
+        <<ConcreteStrategy>>
+        30 days, max 10
+    }
+}
+
+namespace MODEL_STATE {
+    class ItemState {
+        <<State>>
+        +borrow(m) void
+        +giveBack() void
+        +reserve(m) void
+        +cancelReservation(m) void
+        +name() String
+        +holder() Member
+    }
+    class AvailableState {
+        <<ConcreteState>>
+    }
+    class OnLoanState {
+        <<ConcreteState>>
+    }
+    class OnHoldState {
+        <<ConcreteState>>
+    }
+}
+
+namespace MODEL_EVENT {
+    class LibrarySubject {
+        <<Subject>>
+        +registerObserver(o) void
+        +removeObserver(o) void
+        +notifyObservers(event) void
+    }
+    class LibraryEventPublisher {
+        <<ConcreteSubject>>
+        -List~LibraryObserver~ observers
+    }
+    class LibraryObserver {
+        <<Observer>>
+        +update(event) void
+    }
+    class LibraryEvent {
+        -EventType type
+        -String memberName
+        -String itemTitle
+        -String message
+    }
+    class EventType {
+        <<enumeration>>
+        BORROWED
+        RETURNED
+        RESERVED
+        RESERVATION_CANCELLED
+        HOLD_READY
+    }
+}
+
+%% MVC (View drawn above the Controller)
+ConsoleView <-- LibraryController : shows results
+LibraryController --> LibraryFacade : asks Model
+LibraryController *-- CommandInvoker
+LibraryController ..> LibraryCommand : creates
+
+%% COMMAND
+CommandInvoker o-- "0..*" LibraryCommand : history
+LibraryCommand <|.. BorrowCommand
+LibraryCommand <|.. ReturnCommand
+LibraryCommand <|.. ReserveCommand
+LibraryCommand <|.. CancelReservationCommand
+BorrowCommand --> LibraryFacade : receiver
+ReturnCommand --> LibraryFacade
+ReserveCommand --> LibraryFacade
+CancelReservationCommand --> LibraryFacade
+
+%% FACADE
+LibraryFacade *-- Catalog
+LibraryFacade *-- MemberRegistry
+LibraryFacade *-- LoanLedger
+LibraryFacade --> LibraryEventPublisher : publishes events
+LibraryFacade ..> LibraryEvent : creates
+LibraryFacade ..> LibraryException : throws
+Catalog o-- "0..*" LibraryItem
+MemberRegistry o-- "0..*" Member
+LoanLedger o-- "0..*" Loan
+Loan --> Member
+Loan --> LibraryItem
+ItemType <-- LibraryItem
+LibraryItem o-- "0..*" Member : reservations
+
+%% STRATEGY
+Member o-- BorrowingPolicy : policy
+BorrowingPolicy <|.. StudentPolicy
+BorrowingPolicy <|.. FacultyPolicy
+
+%% STATE
+LibraryItem o-- ItemState : current state
+ItemState <|.. AvailableState
+ItemState <|.. OnLoanState
+ItemState <|.. OnHoldState
+AvailableState ..> OnLoanState : borrow
+OnLoanState ..> AvailableState : return if queue empty
+OnLoanState ..> OnHoldState : return if queue not empty
+OnHoldState ..> OnLoanState : borrow by holder
+
+AvailableState --> LibraryItem : item
+OnLoanState --> LibraryItem : item
+OnHoldState --> LibraryItem : item
+OnLoanState --> Member : borrower
+OnHoldState --> Member : holder
+
+%% OBSERVER
+LibrarySubject <|.. LibraryEventPublisher
+LibraryEventPublisher o-- "0..*" LibraryObserver : observers
+LibraryObserver <|.. MemberNotifier
+LibraryObserver <|.. AuditLogger
+ConsoleView <-- MemberNotifier : prints through
+LibraryEvent --> EventType
+
+%% PATTERN COLOURS: Strategy blue, State green, Observer orange, Command purple, Facade yellow
+style Member fill:#BBDEFB,stroke:#1565C0,color:#000
+style BorrowingPolicy fill:#BBDEFB,stroke:#1565C0,color:#000
+style StudentPolicy fill:#BBDEFB,stroke:#1565C0,color:#000
+style FacultyPolicy fill:#BBDEFB,stroke:#1565C0,color:#000
+style LibraryItem fill:#C8E6C9,stroke:#2E7D32,color:#000
+style ItemState fill:#C8E6C9,stroke:#2E7D32,color:#000
+style AvailableState fill:#C8E6C9,stroke:#2E7D32,color:#000
+style OnLoanState fill:#C8E6C9,stroke:#2E7D32,color:#000
+style OnHoldState fill:#C8E6C9,stroke:#2E7D32,color:#000
+style LibrarySubject fill:#FFE0B2,stroke:#EF6C00,color:#000
+style LibraryEventPublisher fill:#FFE0B2,stroke:#EF6C00,color:#000
+style LibraryObserver fill:#FFE0B2,stroke:#EF6C00,color:#000
+style MemberNotifier fill:#FFE0B2,stroke:#EF6C00,color:#000
+style AuditLogger fill:#FFE0B2,stroke:#EF6C00,color:#000
+style CommandInvoker fill:#E1BEE7,stroke:#6A1B9A,color:#000
+style LibraryCommand fill:#E1BEE7,stroke:#6A1B9A,color:#000
+style BorrowCommand fill:#E1BEE7,stroke:#6A1B9A,color:#000
+style ReturnCommand fill:#E1BEE7,stroke:#6A1B9A,color:#000
+style ReserveCommand fill:#E1BEE7,stroke:#6A1B9A,color:#000
+style CancelReservationCommand fill:#E1BEE7,stroke:#6A1B9A,color:#000
+style LibraryFacade fill:#FFF59D,stroke:#F9A825,color:#000
